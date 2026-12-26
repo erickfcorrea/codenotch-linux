@@ -55,8 +55,7 @@ const LOGIN_SCRIPT: &str = "$Host.UI.RawUI.WindowTitle = 'Codenotch - Claude sig
 const LOGIN_SH: &str = "echo 'Complete sign-in in your browser. Paste any code in this window.'; \"$CODENOTCH_CLAUDE_CLI\" auth login --claudeai; r=$?; if [ $r -eq 0 ]; then echo 'Sign-in complete. Codenotch will refresh automatically.'; sleep 2; else echo 'Sign-in failed or cancelled. Retry from Codenotch.'; sleep 8; fi; exit $r";
 
 /// A terminal emulator that can run a command, in the order a desktop is likely to have one.
-/// `-e` is understood by all of these; the Debian alternative comes first so the user's own
-/// choice wins.
+/// The Debian alternative comes first so the user's own choice wins.
 #[cfg(not(windows))]
 fn terminal_emulator() -> Option<std::path::PathBuf> {
     const CANDIDATES: [&str; 8] = [
@@ -81,11 +80,22 @@ fn terminal_emulator() -> Option<std::path::PathBuf> {
     None
 }
 
+/// The option after which a terminal takes the command as separate arguments. GNOME Terminal and
+/// Xfce Terminal read `-e` as one string and would run a bare `sh`.
+#[cfg(not(windows))]
+fn run_flag(term: &std::path::Path) -> &'static str {
+    match term.file_name().and_then(|n| n.to_str()) {
+        Some("gnome-terminal") => "--",
+        Some("xfce4-terminal") => "-x",
+        _ => "-e",
+    }
+}
+
 #[cfg(not(windows))]
 fn login_command(cli: &std::path::Path, profile_dir: &std::path::Path) -> Result<Command, String> {
     let term = terminal_emulator().ok_or("No terminal emulator found. Run `claude auth login` yourself.")?;
-    let mut cmd = Command::new(term);
-    cmd.args(["-e", "sh", "-c", LOGIN_SH]).env("CODENOTCH_CLAUDE_CLI", cli);
+    let mut cmd = Command::new(&term);
+    cmd.arg(run_flag(&term)).args(["sh", "-c", LOGIN_SH]).env("CODENOTCH_CLAUDE_CLI", cli);
     cmd.current_dir(dirs::home_dir().ok_or("Home directory unavailable.")?);
     for (key, _) in std::env::vars_os() {
         let k = key.to_string_lossy();
@@ -200,6 +210,14 @@ mod tests {
         usage_succeeded("work");
         assert!(state().message.is_empty());
         *PROFILE_ID.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+    #[test]
+    #[cfg(not(windows))]
+    fn each_terminal_gets_the_option_it_understands() {
+        use std::path::Path;
+        assert_eq!(run_flag(Path::new("/usr/bin/gnome-terminal")), "--");
+        assert_eq!(run_flag(Path::new("/usr/bin/xfce4-terminal")), "-x");
+        assert_eq!(run_flag(Path::new("/usr/bin/x-terminal-emulator")), "-e");
     }
     #[test]
     #[cfg(windows)]
