@@ -13,7 +13,12 @@ pub fn is_enabled() -> bool {
 }
 
 pub fn enable() -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Inside an AppImage the running file sits on a mount that is gone after a reboot; $APPIMAGE is
+    // the file the user actually keeps.
+    let exe = match std::env::var_os("APPIMAGE") {
+        Some(image) if !image.is_empty() => PathBuf::from(image),
+        _ => std::env::current_exe().map_err(|e| e.to_string())?,
+    };
     let path = desktop_entry_path().ok_or("no XDG config directory")?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
