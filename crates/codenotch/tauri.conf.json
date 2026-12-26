@@ -45,7 +45,19 @@
       "icons/128x128@2x.png",
       "icons/icon.png"
     ],
-    "createUpdaterArtifacts": false
+    "createUpdaterArtifacts": false,
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/bin/codenotch-hook": "../../target/release/codenotch-hook"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/bin/codenotch-hook": "../../target/release/codenotch-hook"
+        }
+      }
+    }
   },
   "plugins": {
     "updater": {
