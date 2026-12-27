@@ -15,6 +15,7 @@ pub fn get_or_create_auth_token() -> String {
         if let Ok(existing) = std::fs::read_to_string(&path) {
             let trimmed = existing.trim();
             if !trimmed.is_empty() {
+                restrict_to_owner(&path);
                 return trimmed.to_string();
             }
         }
@@ -38,9 +39,37 @@ pub fn get_or_create_auth_token() -> String {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let _ = std::fs::write(&path, &token);
+        let _ = write_private(&path, &token);
     }
     token
+}
+
+/// The token is what tells our hook from any other local caller, so no other account may read it.
+/// Created with mode 0600 rather than narrowed afterwards, which would leave a readable moment.
+fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    // The mode above only applies to a new file
+    restrict_to_owner(path);
+    file.write_all(text.as_bytes())
+}
+
+/// Also run on a token an older version left readable by everyone.
+fn restrict_to_owner(path: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 pub fn start(app: AppHandle, port: u16) {
@@ -162,7 +191,7 @@ pub(crate) fn is_forbidden(req: &tiny_http::Request) -> bool {
 
 /// Local request authentication guard (#165).
 ///
-/// Authenticates callers using a shared local token stored in `%APPDATA%\codenotch\auth_token`.
+/// Authenticates callers using a shared local token stored in `~/.config/codenotch/auth_token`.
 /// Accepts the token via either `X-Codenotch-Token: <token>` or `Authorization: Bearer <token>`.
 pub(crate) fn is_authorized(req: &tiny_http::Request, expected_token: &str) -> bool {
     is_authorized_headers(req.headers(), expected_token)
@@ -460,6 +489,19 @@ mod tests {
         assert_eq!(resp.status(), 200);
 
         handle.join().unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn the_token_file_is_private_to_its_owner() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("cn-token-{}", std::process::id()));
+        std::fs::write(&path, "old").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o664)).unwrap();
+        write_private(&path, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

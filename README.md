@@ -22,6 +22,14 @@
 
 ### 1. Instalar e abrir
 
+Sem compilar: baixe o `codenotch-linux-x86_64.tar.gz` gerado pelo CI (aba **Actions** → última execução verde → _Artifacts_) e instale só para o seu usuário, sem `sudo`:
+
+```bash
+tar -xzf codenotch-linux-x86_64.tar.gz
+./codenotch-linux/install-linux.sh
+codenotch
+```
+
 Se você compilou do código-fonte (veja a seção [Compilação](#-compilação-ubuntu--debian) abaixo):
 
 ```bash

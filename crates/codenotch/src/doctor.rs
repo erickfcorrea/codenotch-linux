@@ -1,6 +1,6 @@
-//! `codenotch.exe doctor` — self-diagnosis: look instead of guessing.
+//! `codenotch doctor` — self-diagnosis: look instead of guessing.
 //! Checks the config, port occupancy, watch roots, the newest session file and how its tail parses,
-//! and writes to stdout plus %APPDATA%\codenotch\doctor.log.
+//! and writes to stdout plus ~/.config/codenotch/doctor.log.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;

@@ -112,8 +112,14 @@ fn posix_time_format() -> Option<String> {
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let pattern = text.split('=').nth(1)?.trim().trim_matches('"').to_string();
-    // %H/%k are the 24-hour fields; %I/%l are the 12-hour ones.
-    Some(if pattern.contains("%H") || pattern.contains("%k") { "HH:mm".into() } else { "hh:mm tt".into() })
+    Some(if strftime_is_24h(&pattern) { "HH:mm".into() } else { "hh:mm tt".into() })
+}
+
+/// %H/%k are the 24-hour fields, and %T/%R are shorthands built on %H: glibc writes pt_BR, es_ES
+/// and most other locales as a bare "%T". %I/%l/%r are the 12-hour ones.
+#[cfg(not(windows))]
+fn strftime_is_24h(pattern: &str) -> bool {
+    ["%H", "%k", "%T", "%R", "%OH"].iter().any(|field| pattern.contains(field))
 }
 
 #[cfg(windows)]
@@ -152,7 +158,7 @@ pub fn tr(lang: &str, key: &str) -> &'static str {
         ("pt-BR", "reset_pos") => "Redefinir posição da barra",
         ("pt-BR", "quit") => "Sair",
         ("pt-BR", "hooks_missing") => "Hooks não instalados: clique com o botão direito no ícone da bandeja → Instalar hooks do Claude Code (o aplicativo desktop usa fallback automático)",
-        ("pt-BR", "autostart") => "Iniciar com o Windows",
+        ("pt-BR", "autostart") => "Iniciar com o sistema",
         ("pt-BR", "refresh_all") => "Atualizar tudo",
         ("pt-BR", "waiting") => "Aguardando a primeira leitura…",
         ("pt-BR", "quit_app") => "Encerrar o Codenotch",
@@ -168,7 +174,7 @@ pub fn tr(lang: &str, key: &str) -> &'static str {
         ("es", "reset_pos") => "Restablecer posición de la barra",
         ("es", "quit") => "Salir",
         ("es", "hooks_missing") => "Hooks no instalados: clic derecho en el icono de la bandeja → Instalar hooks de Claude Code (la app de escritorio usa un respaldo automático)",
-        ("es", "autostart") => "Iniciar con Windows",
+        ("es", "autostart") => "Iniciar con el sistema",
         ("es", "refresh_all") => "Actualizar todo",
         ("es", "waiting") => "Esperando la primera lectura…",
         ("es", "quit_app") => "Salir de Codenotch",
@@ -192,8 +198,8 @@ pub fn tr(lang: &str, key: &str) -> &'static str {
         ("zh-Hant", "hooks_missing") => "鉤子未安裝：在系統匣圖示按右鍵 → 安裝 Claude Code 鉤子（桌面版無需，已自動後援）",
         ("zh", "autostart") => "开机自启（静默待命）",
         ("zh-Hant", "autostart") => "開機自動啟動（靜默待命）",
-        ("ja", "autostart") => "Windows起動時に自動開始",
-        ("ko", "autostart") => "Windows 시작 시 자동 실행",
+        ("ja", "autostart") => "ログイン時に自動開始",
+        ("ko", "autostart") => "로그인 시 자동 실행",
         ("zh", "refresh_all") => "全部刷新",
         ("zh-Hant", "refresh_all") => "全部重新整理",
         ("zh", "open_data") => "打开数据文件夹（日志 / 图标）",
@@ -233,8 +239,8 @@ pub fn tr(lang: &str, key: &str) -> &'static str {
         ("uk", "quit") => "Вийти",
         ("ru", "hooks_missing") => "Хуки не установлены: нажмите правой кнопкой по значку в трее → Установить хуки Claude Code (для настольной версии используется автоматический резервный режим)",
         ("uk", "hooks_missing") => "Хуки не встановлено: клацніть правою кнопкою по значку в треї → Встановити хуки Claude Code (для настільної версії працює автоматичний запасний режим)",
-        ("ru", "autostart") => "Запускать с Windows (в фоне)",
-        ("uk", "autostart") => "Запускати разом із Windows (у фоні)",
+        ("ru", "autostart") => "Запускать при входе в систему (в фоне)",
+        ("uk", "autostart") => "Запускати під час входу в систему (у фоні)",
         ("ru", "refresh_all") => "Обновить всё",
         ("uk", "refresh_all") => "Оновити все",
         (_, "install") => "Install Claude Code hooks",
@@ -244,7 +250,7 @@ pub fn tr(lang: &str, key: &str) -> &'static str {
         (_, "reset_pos") => "Reset bar position",
         (_, "quit") => "Quit",
         (_, "hooks_missing") => "Hooks not installed: tray right-click → Install Claude Code hooks (desktop app auto-fallback active)",
-        (_, "autostart") => "Start with Windows (silent)",
+        (_, "autostart") => "Start at login (silent)",
         (_, "refresh_all") => "Refresh all",
 
         ("zh", "waiting") => "正在等待首次读数…",
@@ -313,7 +319,7 @@ mod tests {
         ("lang_auto", "Как в системе"),
         ("reset_pos", "Сбросить положение панели"),
         ("hooks_missing", "Хуки не установлены: нажмите правой кнопкой по значку в трее → Установить хуки Claude Code (для настольной версии используется автоматический резервный режим)"),
-        ("autostart", "Запускать с Windows (в фоне)"),
+        ("autostart", "Запускать при входе в систему (в фоне)"),
         ("open_data", "Открыть папку данных (журналы / значки)"),
     ];
 
@@ -339,7 +345,7 @@ mod tests {
         ("reset_pos", "Скинути положення панелі"),
         ("quit", "Вийти"),
         ("hooks_missing", "Хуки не встановлено: клацніть правою кнопкою по значку в треї → Встановити хуки Claude Code (для настільної версії працює автоматичний запасний режим)"),
-        ("autostart", "Запускати разом із Windows (у фоні)"),
+        ("autostart", "Запускати під час входу в систему (у фоні)"),
         ("refresh_all", "Оновити все"),
         ("waiting", "Очікування першого показника…"),
         ("quit_app", "Вийти з Codenotch"),
@@ -419,7 +425,7 @@ mod tests {
         ("language", "Idioma"),
         ("lang_auto", "Seguir o sistema"),
         ("reset_pos", "Redefinir posição da barra"),
-        ("autostart", "Iniciar com o Windows"),
+        ("autostart", "Iniciar com o sistema"),
         ("open_data", "Abrir pasta de dados (logs / ícones)"),
     ];
 
@@ -465,7 +471,7 @@ mod tests {
         ("reset_pos", "Restablecer posición de la barra"),
         ("quit", "Salir"),
         ("hooks_missing", "Hooks no instalados: clic derecho en el icono de la bandeja → Instalar hooks de Claude Code (la app de escritorio usa un respaldo automático)"),
-        ("autostart", "Iniciar con Windows"),
+        ("autostart", "Iniciar con el sistema"),
         ("refresh_all", "Actualizar todo"),
         ("waiting", "Esperando la primera lectura…"),
         ("quit_app", "Salir de Codenotch"),
@@ -495,6 +501,17 @@ mod tests {
     #[test]
     fn unknown_language_keeps_the_english_fallback() {
         assert_eq!(tr("xx", "settings"), "Settings…");
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn posix_time_formats_tell_the_clock_apart() {
+        for p in ["%T", "%H:%M:%S", "%R", "%k:%M"] {
+            assert!(super::strftime_is_24h(p), "{p} is a 24-hour clock");
+        }
+        for p in ["%r", "%I:%M:%S %p", "%l:%M %P"] {
+            assert!(!super::strftime_is_24h(p), "{p} is a 12-hour clock");
+        }
     }
 
     #[test]

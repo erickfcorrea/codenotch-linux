@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
 # Installs Codenotch for Linux into ~/.local without requiring root privileges.
+# Runs from the repository (after cargo build --release) or from the extracted release tarball.
 set -euo pipefail
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+ROOT="$(dirname -- "$HERE")"
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/codenotch"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/128x128/apps"
 
-CODENOTCH_BIN="${CODENOTCH_BIN:-$ROOT/target/release/codenotch}"
-HOOK_BIN="${HOOK_BIN:-$ROOT/target/release/codenotch-hook}"
+# In the tarball the binaries and the launcher sit next to this script.
+if [ -x "$HERE/codenotch" ] && [ -x "$HERE/codenotch-hook" ]; then
+  BUILT="$HERE" QODER="$HERE/qoder-usage.cjs" ICON="$HERE/codenotch.png"
+else
+  BUILT="$ROOT/target/release" QODER="$ROOT/crates/codenotch/qoder-usage.cjs" ICON="$ROOT/crates/codenotch/icons/128x128.png"
+fi
+CODENOTCH_BIN="${CODENOTCH_BIN:-$BUILT/codenotch}"
+HOOK_BIN="${HOOK_BIN:-$BUILT/codenotch-hook}"
 
 if [ ! -x "$CODENOTCH_BIN" ] || [ ! -x "$HOOK_BIN" ]; then
   echo "Release binaries not found. Run: cargo build --release" >&2
@@ -20,12 +28,12 @@ mkdir -p "$APP_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 
 install -m 0755 "$CODENOTCH_BIN" "$APP_DIR/codenotch"
 install -m 0755 "$HOOK_BIN" "$APP_DIR/codenotch-hook"
-install -m 0755 "$ROOT/scripts/run-linux.sh" "$APP_DIR/run-linux.sh"
-if [ -f "$ROOT/crates/codenotch/qoder-usage.cjs" ]; then
-  install -m 0644 "$ROOT/crates/codenotch/qoder-usage.cjs" "$APP_DIR/qoder-usage.cjs"
+install -m 0755 "$HERE/run-linux.sh" "$APP_DIR/run-linux.sh"
+if [ -f "$QODER" ]; then
+  install -m 0644 "$QODER" "$APP_DIR/qoder-usage.cjs"
 fi
-if [ -f "$ROOT/crates/codenotch/icons/128x128.png" ]; then
-  install -m 0644 "$ROOT/crates/codenotch/icons/128x128.png" "$ICON_DIR/codenotch.png"
+if [ -f "$ICON" ]; then
+  install -m 0644 "$ICON" "$ICON_DIR/codenotch.png"
 fi
 
 cat > "$BIN_DIR/codenotch" <<EOF

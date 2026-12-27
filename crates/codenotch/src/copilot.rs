@@ -109,28 +109,46 @@ pub fn hosts_path() -> Option<PathBuf> {
     dirs.iter().map(|d| d.join("hosts.yml")).find(|p| p.is_file()).or_else(|| dirs.first().map(|d| d.join("hosts.yml")))
 }
 
-/// Candidates in order: the MSI's Program Files install, the per-user installers, winget's
-/// link directory, scoop, then `gh.exe` on PATH. No `.cmd` wrapper is ever launched.
-pub fn find_executable() -> Option<PathBuf> {
+/// The GitHub CLI's file name. No `.cmd` wrapper is ever launched.
+const GH: &str = if cfg!(windows) { "gh.exe" } else { "gh" };
+
+/// Every place `gh` may live, in order. On Windows: the MSI's Program Files install, the per-user
+/// installers, winget's link directory and scoop. Elsewhere the fixed directories matter because an
+/// app started from the desktop session often has a shorter PATH than the user's shell. PATH is last.
+fn gh_candidates(home: Option<PathBuf>, path: Option<std::ffi::OsString>) -> Vec<PathBuf> {
     let mut cands: Vec<PathBuf> = Vec::new();
-    for var in ["ProgramFiles", "ProgramFiles(x86)"] {
-        if let Some(d) = std::env::var_os(var) {
-            cands.push(PathBuf::from(d).join("GitHub CLI").join("gh.exe"));
+    #[cfg(windows)]
+    {
+        for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Some(d) = std::env::var_os(var) {
+                cands.push(PathBuf::from(d).join("GitHub CLI").join(GH));
+            }
+        }
+        if let Some(local) = dirs::data_local_dir() {
+            cands.push(local.join("Programs").join("GitHub CLI").join(GH));
+            cands.push(local.join("Microsoft").join("WinGet").join("Links").join(GH));
+        }
+        if let Some(h) = &home {
+            cands.push(h.join("scoop").join("shims").join(GH));
         }
     }
-    if let Some(local) = dirs::data_local_dir() {
-        cands.push(local.join("Programs").join("GitHub CLI").join("gh.exe"));
-        cands.push(local.join("Microsoft").join("WinGet").join("Links").join("gh.exe"));
-    }
-    if let Some(h) = dirs::home_dir() {
-        cands.push(h.join("scoop").join("shims").join("gh.exe"));
-    }
-    if let Some(path) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path) {
-            cands.push(dir.join("gh.exe"));
+    #[cfg(not(windows))]
+    {
+        for dir in ["/usr/bin", "/usr/local/bin", "/snap/bin", "/home/linuxbrew/.linuxbrew/bin"] {
+            cands.push(PathBuf::from(dir).join(GH));
+        }
+        if let Some(h) = &home {
+            cands.push(h.join(".local").join("bin").join(GH));
         }
     }
-    cands.into_iter().find(|p| p.is_file())
+    if let Some(path) = path {
+        cands.extend(std::env::split_paths(&path).map(|dir| dir.join(GH)));
+    }
+    cands
+}
+
+pub fn find_executable() -> Option<PathBuf> {
+    gh_candidates(dirs::home_dir(), std::env::var_os("PATH")).into_iter().find(|p| p.is_file())
 }
 
 /// Something on this machine can hand over a GitHub session: a token in the environment, a
@@ -140,7 +158,7 @@ pub fn present() -> bool {
 }
 
 /// `gh auth token --hostname github.com`, hidden, bounded by `GH_TIMEOUT`. The CLI reads the token
-/// back out of Credential Manager; nothing here can make it sign in.
+/// back out of the system keyring; nothing here can make it sign in.
 fn gh_token() -> Option<String> {
     use std::process::{Command, Stdio};
     let exe = find_executable()?;
@@ -250,7 +268,7 @@ pub fn probe() -> String {
     };
     let cli = match find_executable() {
         Some(p) => format!("gh at {}", p.display()),
-        None => "gh.exe not found".into(),
+        None => format!("{GH} not found"),
     };
     let env = if env_token().is_some() { "GH_TOKEN/GITHUB_TOKEN set" } else { "no environment token" };
     match read_credentials() {
@@ -619,6 +637,16 @@ mod tests {
         assert_eq!(c.token, "env-token");
         assert_eq!(c.username.as_deref(), Some("octocat"));
         assert_eq!(c.source, "GitHub");
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn the_github_cli_is_looked_up_by_its_unix_name() {
+        let c = gh_candidates(Some("/home/u".into()), Some("/opt/tools:/usr/games".into()));
+        assert!(c.contains(&PathBuf::from("/usr/bin/gh")));
+        assert!(c.contains(&PathBuf::from("/home/u/.local/bin/gh")));
+        assert!(c.contains(&PathBuf::from("/opt/tools/gh")));
+        assert!(c.iter().all(|p| p.extension().is_none()), "no .exe outside Windows: {c:?}");
     }
 
     #[test]

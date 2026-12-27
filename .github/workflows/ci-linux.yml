@@ -2,7 +2,7 @@ name: Linux CI & Release
 
 on:
   push:
-    branches: [main, linux-product]
+    branches: [main, homo]
   pull_request:
   release:
     types: [published]
@@ -63,6 +63,14 @@ jobs:
       - name: Build Tauri Linux bundles (.deb and .AppImage)
         run: npx @tauri-apps/cli@^2 build --config crates/codenotch/tauri.conf.json
 
+      - name: Check that the packages carry the Claude Code hook
+        run: |
+          dpkg-deb -c target/release/bundle/deb/*.deb | grep -q ' usr/bin/codenotch-hook$'
+          image=$(realpath target/release/bundle/appimage/*.AppImage)
+          cd "$(mktemp -d)"
+          "$image" --appimage-extract usr/bin/codenotch-hook >/dev/null
+          test -x squashfs-root/usr/bin/codenotch-hook
+
       - name: Assemble distribution artifacts
         run: |
           mkdir -p dist/codenotch-linux
@@ -73,9 +81,18 @@ jobs:
           cp crates/codenotch/qoder-usage.cjs dist/codenotch-linux/
           cp scripts/run-linux.sh dist/codenotch-linux/
           cp scripts/install-linux.sh dist/codenotch-linux/
+          cp crates/codenotch/icons/128x128.png dist/codenotch-linux/codenotch.png
           chmod +x dist/codenotch-linux/codenotch dist/codenotch-linux/codenotch-hook dist/codenotch-linux/*.sh
           tar -czf dist/codenotch-linux-x86_64.tar.gz -C dist codenotch-linux
           rm -rf dist/codenotch-linux
+
+      - name: Check that the tarball installs from its own folder
+        run: |
+          work=$(mktemp -d)
+          tar -xzf dist/codenotch-linux-x86_64.tar.gz -C "$work"
+          HOME="$work/home" XDG_DATA_HOME="" "$work/codenotch-linux/install-linux.sh"
+          test -x "$work/home/.local/share/codenotch/codenotch"
+          test -x "$work/home/.local/bin/codenotch-hook"
 
       - uses: actions/upload-artifact@v4
         with:
